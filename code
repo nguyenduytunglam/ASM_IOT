@@ -1,0 +1,67 @@
+#define BLYNK_TEMPLATE_ID "TMPL6yhBancTu"
+#define BLYNK_TEMPLATE_NAME "asm"
+#define BLYNK_AUTH_TOKEN "o4HaUPKys6jMIsqDmFbYANOJ_E8ER10u"
+
+#include <ESP8266WiFi.h>
+#include <BlynkSimpleEsp8266.h>
+#include <Servo.h>
+
+// Thông tin WiFi
+char ssid[] = "laptop";        
+char pass[] = "11111111";              
+
+// Khai báo servo và chân kết nối
+Servo gateServo;
+#define IR_SENSOR_PIN 14   // D5 = GPIO14
+#define SERVO_PIN     13   // D7 = GPIO13
+
+// Biến điều khiển logic
+bool gateOpenedBySensor = false;
+unsigned long lastTriggerTime = 0;
+const unsigned long gateOpenDuration = 3000;  // 5 giây
+
+// Điều khiển thủ công từ Blynk (Nút V0)
+BLYNK_WRITE(V0)
+{
+  int value = param.asInt();
+  if (value == 1) {
+    gateServo.write(180);  // Mở barrier
+    gateOpenedBySensor = false;  // Bỏ trạng thái cảm biến
+  } else {
+    gateServo.write(0);   // Đóng barrier
+    gateOpenedBySensor = false;
+  }
+}
+
+void setup()
+{
+  Serial.begin(9600);
+
+  pinMode(IR_SENSOR_PIN, INPUT);
+  gateServo.attach(SERVO_PIN);
+  gateServo.write(0);  // Ban đầu đóng barrier
+
+  Blynk.begin(BLYNK_AUTH_TOKEN, ssid, pass);
+}
+
+void loop()
+{
+  Blynk.run();
+
+  int irState = digitalRead(IR_SENSOR_PIN);
+  Blynk.virtualWrite(V1, irState == LOW ? "Phát hiện xe" : "Không có xe");
+
+  if (irState == LOW && !gateOpenedBySensor) {
+    gateServo.write(180);  // Mở barrier
+    gateOpenedBySensor = true;
+    lastTriggerTime = millis();
+    Serial.println("Xe được phát hiện - mở barrier");
+  }
+
+  // Kiểm tra thời gian để tự động đóng barrier
+  if (gateOpenedBySensor && (millis() - lastTriggerTime >= gateOpenDuration)) {
+    gateServo.write(0);  // Đóng barrier
+    gateOpenedBySensor = false;
+    Serial.println("Tự động đóng barrier sau khi xe qua");
+  }
+}
